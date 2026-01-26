@@ -46,6 +46,8 @@ public:
 
     //Functions helper to mappers
     void loadPrgLB();
+    void chr1K(unsigned char value, int bank);
+    void prg8K(unsigned char value, int bank);
     void uxromPrg(unsigned char value);
     void axromPrg(unsigned char value);
     void cxromChr(unsigned char value);

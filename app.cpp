@@ -17,6 +17,7 @@ static Cartridge cartridge;
 static PPU ppu;
 static APU apu;
 
+
 double sampleRate = 44100.0;
 
 Uint64 timestamp_start;
@@ -24,10 +25,36 @@ float speed = 1;
 
 SDL_AudioStream *stream = NULL;
 
+
+
+bool PAL = false;
+SDL_AudioSpec src, dst;
+Uint64 NES_FRAME_NS = 16'639'267LL;
+int freq = 1789773;
+void switch_freq(){
+    if(PAL){
+        PAL = false;
+        freq = 1789773;
+        NES_FRAME_NS = 16'639'267LL;
+        src.freq = freq;
+        SDL_SetAudioStreamFormat(stream, &src, &dst);
+        ppu.scanlines = 261;
+        cpu.PAL = false;
+    }else{
+        PAL = true;
+        freq = 1662607;
+        NES_FRAME_NS = 19'997'200LL;
+        src.freq = freq;
+        SDL_SetAudioStreamFormat(stream, &src, &dst);
+        ppu.scanlines = 311;
+        cpu.PAL = true;
+    }
+}
+
 void resyncaudio(void *userdata, SDL_AudioStream *stream, int additional_amount, int total_amount){
     Uint64 rsize = SDL_GetAudioStreamAvailable(stream) / sizeof(float);
     if(rsize < 2000){
-        const int need = 1'789'773 / 25; //40ms of audio
+        const int need = freq / 25; //40ms of audio
         std::vector<float> batch(need, 0);
         SDL_PutAudioStreamData(stream, batch.data(), batch.size() * sizeof(float));
         // speed -= 0.0001;
@@ -37,9 +64,8 @@ void resyncaudio(void *userdata, SDL_AudioStream *stream, int additional_amount,
 
 }
 
-
 int main(int argc, char** args){
-    
+    freq = 1789773; //default
     freopen("logs", "w", stdout);
     // freopen("logs", "r", stdin);
     if (!SDL_Init( SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
@@ -47,9 +73,9 @@ int main(int argc, char** args){
 		return 1;
 	} 
 
-    SDL_AudioSpec src, dst;
     
-    src.freq = 1789773;
+    // switch_freq();
+    src.freq = freq;
     src.channels = 1;
     src.format = SDL_AUDIO_F32;
     dst.freq = 44100;
@@ -140,14 +166,14 @@ int main(int argc, char** args){
                             // Button clicked!
                             SDL_PauseAudioDevice(SDL_GetAudioStreamDevice(stream));
                             const char *format[] = {"*.nes"};
-                            auto filename = tinyfd_openFileDialog("Select Nes File", NULL, 1, format, "Nes file(.nes)", 0);
+                            auto filename = tinyfd_openFileDialog("Select Nes File", NULL, 1, format, "Nes file(.nes)", 1);
                             if (!filename) { SDL_ResumeAudioDevice(SDL_GetAudioStreamDevice(stream)); break; }
                             loaded = cartridge.read(filename);
                             if(!loaded) break;
                             frames = 0;
                             timestamp_start = SDL_GetTicksNS();
                             SDL_ClearAudioStream(stream);
-                            const int need = 1'789'773 / 25; //40ms of audio
+                            const int need = freq / 25; //40ms of audio
                             std::vector<float> batch(need, 0);
                             SDL_PutAudioStreamData(stream, batch.data(), batch.size() * sizeof(float));
                             ppu.powerON();
@@ -174,9 +200,8 @@ int main(int argc, char** args){
             apu.samples.clear();
             ppu.okVblank = false;
         }else if(loaded && rsize >= 20000){
-            // speed += 0.0001;
             cerr << "over" << endl;
-            SDL_Delay(50);
+            SDL_Delay(40);
         }
         //renderer
         SDL_RenderClear(renderer);
@@ -202,13 +227,13 @@ int main(int argc, char** args){
 
         SDL_RenderPresent(renderer);
         
-        const Uint64 X = 16'639'267LL;
+        
         Uint64 timestamp_now = SDL_GetTicksNS();
-        Uint64 elapsedMS = (timestamp_now - timestamp_start - X * frames);
+        Uint64 elapsedMS = (timestamp_now - timestamp_start - NES_FRAME_NS * frames);
         frames += 1;
         
-        if(elapsedMS <= X) SDL_DelayNS(X - elapsedMS);
-        else timestamp_start = timestamp_now - frames * X;
+        if(elapsedMS <= NES_FRAME_NS) SDL_DelayNS(NES_FRAME_NS - elapsedMS);
+        else timestamp_start = timestamp_now - frames * NES_FRAME_NS;
     }
 
     SDL_DestroyAudioStream(stream);

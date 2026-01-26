@@ -14,7 +14,9 @@ private:
     unsigned char opcode;
     bool isAccumulator = false; //memory vs accumulator instruction
     Bus *bus;
+    int xpal = 0;
 public:
+    bool PAL = false;
     bool nmi_pin = false;
     bool delay_nmi = false; //if write to $2000 while bit 7 of $2002 is 1 
     CPU(){

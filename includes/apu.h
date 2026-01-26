@@ -9,7 +9,6 @@ class Bus;
 
 class APU{
 private:
-
     const int mult = 436;
     const double PI = 3.14159265358979323846;
     const double twoPI = 2.0 * PI;
@@ -32,7 +31,7 @@ private:
     bool startFlag[5];
     int reltim[2];
     int tim[5];
-    double lvt;
+    double lvt = 0;
     double rng[4096];
     // double aux[4096];
     // double aux2[4096];

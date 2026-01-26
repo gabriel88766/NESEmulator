@@ -27,13 +27,12 @@ private:
     unsigned char value = 0;
     unsigned char retVal = 0;
     unsigned char buffer = 0;
-    unsigned char openbus = 0;
+    unsigned char bus_value = 0;
     long long int bus_set = -1;
-    int bst;
     int wreg = 0;
     unsigned short vreg = 0;
     
-    int sx = 0, sy = 0;
+    int start_x = 0, start_y = 0;
     unsigned short treg;
     unsigned short xreg;
     unsigned long long int spset = 0; //unused
@@ -43,16 +42,17 @@ private:
     
 
 public:
-    int xx = 0, yy = 0;
-unsigned char regs[10]; 
+    int frame_x = 0, frame_y = 0;
+    int scanlines = 261; 
+    unsigned char regs[10]; 
     const int HORIZONTAL = 0, VERTICAL = 1, FOUR_SCREEN = 2, SINGLE_SCREEN_DOWN = 3, SINGLE_SCREEN_UP = 4;
     unsigned char VRAM[0x1000]; //exposed, so cartridge can write via bus
-    unsigned char pmem[0x20];
+    unsigned char pallete_memory[0x20];
     bool okVblank = false;
     int mirror; //set by cartridge. magic number : 0 = horizontal, 1 = vertical, 2 = four pages, 3 = single page.
     unsigned int framebuffer[256 * 240];
     PPU();
-    
+    void setBus(unsigned char value);
     void connectBus(Bus *bus);
     unsigned char readMemory(unsigned short address);
     void writeMemory(unsigned short address, unsigned char value);

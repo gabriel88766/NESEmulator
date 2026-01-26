@@ -22,7 +22,7 @@ void initColorPallete(){
     unsigned char *data = new unsigned char[8*64*3];
     for(int i=0;i<8;i++){
         for(int j=0;j<64;j++){
-            color_pallete[i][j] = {__2C02G_wiki_pal[i * 192 + 3 * j], __2C02G_wiki_pal[i * 192 + 3 * j + 1], __2C02G_wiki_pal[i * 192 + 3 * j + 2]};
+            color_pallete[i][j] = {__2C02G_pallete[i * 192 + 3 * j], __2C02G_pallete[i * 192 + 3 * j + 1], __2C02G_pallete[i * 192 + 3 * j + 2]};
         }
     }
 }
@@ -42,11 +42,16 @@ unsigned char PPU::readMemory(unsigned short address){
     return retVal;
 }
 
+void PPU::setBus(unsigned char value){
+    bus_value = value;
+    bus_set = bus->cpu->total_cycles;
+}
+
 void PPU::writeMemory(unsigned short address, unsigned char value){
     is_read = false;
     this->value = value;
     (this->*register_action[address & 0x7])();
-    openbus = value;
+    setBus(value);
 }
 
 void PPU::writeOAM(unsigned char value){
@@ -55,7 +60,7 @@ void PPU::writeOAM(unsigned char value){
 
 //regs functions
 void PPU::PPUCTRL(){
-    if(is_read) retVal = openbus;
+    if(is_read) retVal = bus_value;
     else{ 
         if(((regs[0] & 0x80) == 0) && (value & 0x80) && (regs[2] & 0x80)){
             bus->cpu->delay_nmi = true;
@@ -66,41 +71,40 @@ void PPU::PPUCTRL(){
     }
 }   
 void PPU::PPUMASK(){
-    if(is_read) retVal = openbus;
+    if(is_read) retVal = bus_value;
     else regs[1] = value;
 }
 void PPU::PPUSTATUS(){
     if(is_read){
-        openbus = retVal = regs[2] | (0x1F & openbus);
-        bus_set = bus->cpu->total_cycles;
+        retVal = regs[2] | (0x1F & bus_value);
+        setBus(retVal);
         regs[2] &= 0x7F;
         wreg = 0;
-    }else openbus = value;
+    }else setBus(value);
 }
 void PPU::OAMADDR(){
-    if(is_read) retVal = openbus;
+    if(is_read) retVal = bus_value;
     else regs[3] = value;
 }
 void PPU::OAMDATA(){
     if(is_read){
-        if(xx <= 64 && xx >= 1) retVal = 0xFF;
-        else if(xx <= 320 && xx >= 260) retVal = 0xFF;
+        if(frame_x <= 64 && frame_x >= 1) retVal = 0xFF;
+        else if(frame_x <= 320 && frame_x >= 260) retVal = 0xFF;
         else retVal = OAM[regs[3]];
-        openbus = retVal;    
-        bus_set = bus->cpu->total_cycles;
+        setBus(retVal);
     }else{
         writeOAM(value);
     }
 }
 void PPU::PPUSCROLL(){
-    if(is_read) retVal = openbus;
+    if(is_read) retVal = bus_value;
     else{
         if(wreg == 0){
             treg &= 0x7FE0;
             treg |= value >> 3;
-            sx -= xreg;
+            start_x -= xreg;
             xreg = value & 7;
-            sx += xreg; //fine x update inside line.
+            start_x += xreg; //fine x update inside line.
         }else{
             treg &= 0xC1F;
             treg |= (value & 7) << 12;
@@ -108,10 +112,9 @@ void PPU::PPUSCROLL(){
         }
         wreg ^= 1;
     }
-    // evaluateScrollX();
 }
 void PPU::PPUADDR(){
-    if(is_read) retVal = openbus;
+    if(is_read) retVal = bus_value;
     else{
         if(wreg == 0){
             int ob = regs[7] & 0x10;
@@ -133,8 +136,7 @@ void PPU::PPUADDR(){
 
 
 void PPU::PPUDATA(){
-    // printf("wr %d %d == %04X  %02X\n", yy, xx, vreg, value);
-    int inc = regs[0] & 0x4 ? 32 : 1;
+    int increment_vreg = regs[0] & 0x4 ? 32 : 1;
     unsigned short addr = vreg & 0x3FFF;
     if(is_read){
         retVal = buffer;
@@ -146,10 +148,9 @@ void PPU::PPUDATA(){
             buffer = VRAM[addr];
         }else{
             buffer = VRAM[getAddress(addr & 0xFFF)];
-            retVal = (pmem[addr & 0x1F] & 0x3F) | (openbus & 0xC0);
+            retVal = (pallete_memory[addr & 0x1F] & 0x3F) | (bus_value & 0xC0);
         }
-        bus_set = bus->cpu->total_cycles;
-        openbus = retVal;
+        setBus(retVal);
     }else{
         if(addr < 0x2000){
             bus->writeCartridge(addr, value);
@@ -158,13 +159,12 @@ void PPU::PPUDATA(){
             addr = getAddress(addr);
             VRAM[addr] = value;
         }else{
-            if(!(addr & 3)) pmem[addr & 0xF] = pmem[0x10 | (addr & 0xF)] = value & 0x3F;
-            else pmem[addr & 0x1F] = value & 0x3F;
+            if(!(addr & 3)) pallete_memory[addr & 0xF] = pallete_memory[0x10 | (addr & 0xF)] = value & 0x3F;
+            else pallete_memory[addr & 0x1F] = value & 0x3F;
         }
     }
-    vreg += inc;
+    vreg += increment_vreg;
     vreg %= 0x8000;
-    // evaluateScroll(); buggy
 }
 
 
@@ -183,76 +183,73 @@ void PPU::clearVblank(){
 
 
 void PPU::move(){
-    ++xx;
-    if(xx == 341){
-        xx = 0;
-        yy++;
+    ++frame_x;
+    if(frame_x == 341){
+        frame_x = 0;
+        frame_y++;
     }
-    if(yy == 262){
-        yy = 0;
+    if(frame_y == scanlines + 1){
+        frame_y = 0;
     }
-    if(yy < 240 && xx == 256){
-        evaluateSprites(yy+1);
+    if(frame_y < 240 && frame_x == 256){
+        evaluateSprites(frame_y+1);
     }
-    if(xx < 256 && yy < 240){
-        // if(xx == 0) {
-        //     evaluateSprites(yy); //this is wrong, but easy to fix?!
-        // }
-        int cx = sx;
-        int cy = sy;
-        if(cx >= 512) cx -= 512;
-        if(cy >= 480) cy -= 480;
+    if(frame_x < 256 && frame_y < 240){
+        int current_x = start_x;
+        int current_y = start_y;
+        if(current_x >= 512) current_x -= 512;
+        if(current_y >= 480) current_y -= 480;
         //Background
         unsigned short address = 0;
-        if(cx >= 256) address += 0x400;
-        if(cy >= 240) address += 0x800;
+        if(current_x >= 256) address += 0x400;
+        if(current_y >= 240) address += 0x800;
         address = getAddress(address);
-        cx %= 256, cy %= 240;
-        int memplc = address + 0x3C0 + (cx/32) + 8*(cy/32);
-        int bit;
-        if((cy % 32) >= 16){
-            if((cx % 32) >= 16) bit = 6;
-            else  bit = 4;
+        current_x %= 256, current_y %= 240;
+        int memplc = address + 0x3C0 + (current_x/32) + 8*(current_y/32);
+        int pallete_selector;
+        if((current_y % 32) >= 16){
+            if((current_x % 32) >= 16) pallete_selector = 6;
+            else  pallete_selector = 4;
         }else{
-            if((cx % 32) >= 16) bit = 2;
-            else bit = 0;
+            if((current_x % 32) >= 16) pallete_selector = 2;
+            else pallete_selector = 0;
         }
-        address += (cx & 0xFF) >> 3;
-        address += (cy >> 3) << 5;
+        address += (current_x & 0xFF) >> 3;
+        address += (current_y >> 3) << 5;
         unsigned short offset = 16 * VRAM[address];
         if((regs[0] & 0x10)) offset += 0x1000;
-        int jj = cy & 7;
-        int kk = cx & 7;
-        unsigned char bytesl = bus->readCartridge(offset+jj); 
-        unsigned char bytesr = bus->readCartridge(offset+jj+8);
-        int cl = ((bytesl & (1 << (7-kk)))? 1 : 0) + ((bytesr & (1 << (7-kk)))? 2 : 0);
-        int pal = (VRAM[memplc] >> bit) & 3;
-        unsigned short bg = cl ?  pal * 4 + cl : 0;
-        if(xx < 8 && (!(regs[1] & 0x2))) bg = 0;
+        int tile_y = current_y & 7;
+        int tile_x = current_x & 7;
+        unsigned char color_bit_zero = bus->readCartridge(offset+tile_y); 
+        unsigned char color_bit_one = bus->readCartridge(offset+tile_y+8);
+        int _color = ((color_bit_zero & (1 << (7-tile_x)))? 1 : 0) + ((color_bit_one & (1 << (7-tile_x)))? 2 : 0);
+        int pal = (VRAM[memplc] >> pallete_selector) & 3;
+        unsigned short bg = _color ?  pal * 4 + _color : 0;
+        if(frame_x < 8 && (!(regs[1] & 0x2))) bg = 0;
         if(!(regs[1] & 8)) bg = 0;
 
  
         //Sprites
-        if(bg != 0 && sprzr[xx] && yy <= 239){
+        if(bg != 0 && sprzr[frame_x] && frame_y <= 239){
             regs[2] |= 0x40; 
         }
         unsigned short res = bg;
-        for(int i=0;i<spr[xx].size();i++){
-            unsigned short &cl = spr[xx][i].first;
-            bool &hid = spr[xx][i].second;
-            if(cl != 0){
+        for(int i=0;i<spr[frame_x].size();i++){
+            unsigned short &color = spr[frame_x][i].first;
+            bool &hid = spr[frame_x][i].second;
+            if(color != 0){
                 if(hid && bg != 0) res = bg;
-                else res = cl;
+                else res = color;
             }
         }
-        unsigned char color = pmem[res];
+        unsigned char color = pallete_memory[res];
         if(regs[1] & 1) color &= 0x30;
         Color &pixel = color_pallete[regs[1] >> 5][color];
-        framebuffer[yy * 256 + xx] = 0xFF + (pixel.R << 8) | (pixel.G << 16) | (pixel.B << 24);
-        sx++;
+        framebuffer[frame_y * 256 + frame_x] = 0xFF + (pixel.R << 8) | (pixel.G << 16) | (pixel.B << 24);
+        start_x++;
     }
     
-    if(xx == 256 && (yy < 240 || yy == 261) && (regs[1] & 0x18)){
+    if(frame_x == 256 && (frame_y < 240 || frame_y == scanlines) && (regs[1] & 0x18)){
         int val = (0x7000 & vreg) >> 12;
         if(val == 7){
             vreg &= 0x0FFF;
@@ -260,78 +257,80 @@ void PPU::move(){
             if(val == 29){
                 val = 0;
                 vreg ^= 0x800;
-                if(vreg & 0x800) sy = 240;
-                else sy = 0;
+                if(vreg & 0x800) start_y = 240;
+                else start_y = 0;
             }else if(val == 31){
-                if(vreg & 0x800) sy = 240;
-                else sy = 0;
+                if(vreg & 0x800) start_y = 240;
+                else start_y = 0;
                 val = 0;
             }else{
-                sy++;
+                start_y++;
                 val += 1;
             }
             vreg &= ~ 0x3E0;
             vreg |= val << 5;
         }else{
             vreg += 0x1000;
-            sy++;
+            start_y++;
         }
         
     }
-    if(yy == 241 && xx == 1){
+    if(frame_y == 241 && frame_x == 1){
         setVblank();
     }
-    if(yy == 261 && xx == 1){
+    if(frame_y == scanlines && frame_x == 1){
         clearVblank();
-        if(bus_set + 50000 < bus->cpu->total_cycles) openbus = 0;
+        if(bus_set + 50000 < bus->cpu->total_cycles) bus_value = 0;
         okVblank = true;
         //if(regs[1] & 0x18) vreg = treg;
     }
-    if(xx == 260 && (yy < 240 || yy == 261)){ //not correct but working.
+    if(frame_x == 260 && (frame_y < 240 || frame_y == scanlines)){ //not correct but working.
         if((regs[1] & 0x18)) bus->cartridge->Clockmm3();
     }
-    if(yy == 261 && xx == 339){
+    if(frame_y == 261 && scanlines == 261 && frame_x == 339){
         if(even && (regs[1] & 0x18)){
-            yy = 0;
-            xx = -1;
+            frame_y = 0;
+            frame_x = -1;
         }
         even ^= 1;
     }
-    if(yy == 261 && xx >= 280 && xx <= 304){
+    if(frame_y == scanlines && frame_x >= 280 && frame_x <= 304){
         if(regs[1] & 0x18) evaluateScrollY();
-        else sy = 0;
+        else start_y = 0;
     }
-    if(xx == 257 && (yy < 240 || yy == 261)){
+    if(frame_x == 257 && (frame_y < 240 || frame_y == scanlines)){
         if((regs[1] & 0x18)) evaluateScrollX();
-        else sx = 0;
+        else start_x = 0;
     }
-    if(yy == 261 && xx >= 257 && xx <= 320) regs[3] = 0;
+    if(frame_y == scanlines && frame_x >= 257 && frame_x <= 320) regs[3] = 0;
 }
 
 //no copy treg to vreg here
+
 void PPU::evaluateScroll(){
-    sy = (((vreg & 0x3E0) >> 5) << 3) + ((vreg >> 12) & 7);
-    if(vreg & 0x800) sy += 240;
-    sy %= 480;
-    sx = ((vreg & 0x1F) << 3) + (xreg & 7);
-    if(vreg & 0x400) sx += 256;
+    start_y = (((vreg & 0x3E0) >> 5) << 3) + ((vreg >> 12) & 7);
+    if(vreg & 0x800) start_y += 240;
+    start_y %= 480;
+    start_x = ((vreg & 0x1F) << 3) + (xreg & 7);
+    if(vreg & 0x400) start_x += 256;
 }
+
 void PPU::evaluateScrollY(){
     vreg &= ~0x7BE0;
     vreg |= 0x7BE0 & treg;
-    sy = (((vreg & 0x3E0) >> 5) << 3) + ((vreg >> 12) & 7);
-    if(vreg & 0x800) sy += 240;
-    sy %= 480;
+    start_y = (((vreg & 0x3E0) >> 5) << 3) + ((vreg >> 12) & 7);
+    if(vreg & 0x800) start_y += 240;
+    start_y %= 480;
 }
 //sometimes it changes mid screen
 void PPU::evaluateScrollX(){
     vreg &= ~0x41F;
     vreg |= 0x41F & treg;
-    sx = ((vreg & 0x1F) << 3) + (xreg & 7);
-    if(vreg & 0x400) sx += 256;
+    start_x = ((vreg & 0x1F) << 3) + (xreg & 7);
+    if(vreg & 0x400) start_x += 256;
 }
 
-void PPU::evaluateSprites(int yy){
+void PPU::evaluateSprites(int frame_y){
     //Once per line...
     for(int x=0;x<256;x++){
         sprzr[x] = false;
@@ -345,7 +344,7 @@ void PPU::evaluateSprites(int yy){
         int ysz = mode ? 16 : 8;
         unsigned char y = OAM[addr] + 1;
         if(!y) continue;
-        if(yy >= y && y + ysz - 1 >= yy){
+        if(frame_y >= y && y + ysz - 1 >= frame_y){
             if(__builtin_popcountll(sprites) == 8){
                 regs[2] |= 0x20;
                 break;
@@ -371,26 +370,26 @@ void PPU::evaluateSprites(int yy){
         unsigned char y = OAM[addr] + 1;
         if(!y) continue;
         unsigned char x = OAM[addr + 3];
-        if(y > yy || y + ysz - 1 < yy) continue;
+        if(y > frame_y || y + ysz - 1 < frame_y) continue;
         bool hidden = OAM[addr + 2] & 0x20 ? true : false;
         bool flipx = OAM[addr + 2] & 0x40 ? true : false;
         bool flipy = OAM[addr + 2] & 0x80 ? true : false;
         int color_pat = OAM[addr + 2] & 3;
         
-        int j = yy - y;
+        int j = frame_y - y;
         int ry = ysz == 8 ? (flipy ? y + 7 - j: y + j) : (flipy ? y + 15 - j : y + j);
         j = ry - y;
-        unsigned char bytesl, bytesr;
+        unsigned char color_bit_zero, color_bit_one;
         if(j < 8){
-            bytesl = bus->cartridge->readMemory(offset+j);
-            bytesr = bus->cartridge->readMemory(offset+j+8);
+            color_bit_zero = bus->cartridge->readMemory(offset+j);
+            color_bit_one = bus->cartridge->readMemory(offset+j+8);
         }else{
-            bytesl = bus->cartridge->readMemory(offset+8+j); 
-            bytesr = bus->cartridge->readMemory(offset+16+j);
+            color_bit_zero = bus->cartridge->readMemory(offset+8+j); 
+            color_bit_one = bus->cartridge->readMemory(offset+16+j);
         }
         for(int k=0;k<8;k++){
-            unsigned curColor = (bytesl & (1 << (7-k)))? 1 : 0;
-            curColor += (bytesr & (1 << (7-k)))? 2 : 0;
+            unsigned curColor = (color_bit_zero & (1 << (7-k)))? 1 : 0;
+            curColor += (color_bit_one & (1 << (7-k)))? 2 : 0;
             int rx = flipx ? x + 7 - k : x + k;
             if(rx >= 256 || ry >= 240 || curColor == 0) continue;
             if(rx < 8 && (!(regs[1] & 4))){
@@ -410,9 +409,9 @@ void PPU::evaluateSprites(int yy){
 
 void PPU::powerON(){
     okVblank = false;
-    xx = yy = sx = sy = 0;
+    frame_x = frame_y = start_x = start_y = 0;
     memset(VRAM, 0, sizeof(VRAM));
-    memset(pmem, 0, sizeof(pmem));
+    memset(pallete_memory, 0, sizeof(pallete_memory));
     memset(regs, 0, sizeof(regs));
     memset(OAM, 0, sizeof(OAM));
 }

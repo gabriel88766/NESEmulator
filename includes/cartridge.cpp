@@ -362,6 +362,21 @@ void Cartridge::writeMemory(unsigned short address, unsigned char value){
                 cxromChr((value & 0xF0) >> 4);
                 break;
             }
+            case 19: {
+                if(address < 0xE000){
+                    int bank = (address - 0x8000) / 0x800;
+                    if(value <= 0xDF && bank < 8) chr1K(value, bank);
+                }else if(address < 0xE800){
+                    prg8K(value & 0x3F, 0);
+                }else if(address < 0xF000){
+                    prg8K(value & 0x3F, 2);
+                }else if(address < 0xF800){
+                    prg8K(value & 0x3F, 4);
+                }else{
+
+                }
+                break;
+            }
             case 71:{
                 if(address == 0x9000) bus->ppu->mirror = value & 0x10 ? bus->ppu->SINGLE_SCREEN_UP :  bus->ppu->SINGLE_SCREEN_DOWN;
                 if(address >= 0xC000) uxromPrg(value);
@@ -388,6 +403,26 @@ void Cartridge::Clockmm3(){
 void Cartridge::loadPrgLB(){
     for(int i=0;i<4;i++) prg_rom[i] = prg_banks + 0x1000 * i;
     for(int i=4;i<8;i++) prg_rom[i] = prg_banks + (header[4] - 1) * 0x4000 + 0x1000 * (i-4);
+}
+
+void Cartridge::chr1K(unsigned char value, int bank){
+    int val = value;
+    if(header[5] == 1) val = value & 7;
+    else if(header[5] <= 2) val = value & 15;
+    else if(header[5] <= 4) val = value & 31;
+    else if(header[5] <= 8) val = value & 63;
+    else if(header[5] <= 16) val = value & 127;
+    chr_rom[bank] = chr_banks + val * 0x400;
+}
+
+void Cartridge::prg8K(unsigned char value, int bank){
+    int val = value;
+    if(header[4] <= 1) val = value & 1;
+    else if(header[4] <= 2) val = value & 3;
+    else if(header[4] <= 4) val = value & 7;
+    else if(header[4] <= 8) val = value & 15;
+    else if(header[4] <= 16) val = value & 31;
+    for(int i=bank;i<bank+2;i++) prg_rom[i] = prg_banks + val * 0x2000 + 0x1000 * (i - bank);
 }
 
 void Cartridge::uxromPrg(unsigned char value){

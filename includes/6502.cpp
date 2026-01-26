@@ -685,11 +685,6 @@ void CPU::abs(){
     unsigned short low = bus->readAddress(PC++);
     unsigned short high = bus->readAddress(PC++);
     memory = low | (high << 8);
-    // if(memory >= 0x4020 && memory < 0x6000){ //I don't know wtf is this.
-    //     memory = PC - 1;
-    //     bus->last_value = high;
-    // }
-    // bus->readAddress(memory);
 }
 void CPU::absX(){
     unsigned short low = bus->readAddress(PC++);
@@ -851,6 +846,23 @@ void CPU::printState(unsigned short opc){
         fflush(stdout);
 }
 
+void invoke(void (CPU::*function)(), CPU &obj) {
+    (obj.*function)();
+}
+
+void CPU::newCycle(){
+    total_cycles++;
+    bus->apu->clock();
+    for(int j=0;j<3;j++) bus->ppu->move();
+    if(PAL){
+        xpal++;
+        if(xpal == 5){
+            xpal = 0;
+            bus->ppu->move();
+        }
+    }
+}
+
 void CPU::nextInstruction(){
     if(nmi_pin){
         nmi_pin = false;
@@ -867,8 +879,6 @@ void CPU::nextInstruction(){
         delay_nmi = false;
         nmi_pin = true;
     }
-
-    unsigned short opc = PC;
     opcode = bus->readAddress(PC++);
     invoke(instructions[opcode].address_mode, *this);
     invoke(instructions[opcode].instruction, *this);
@@ -931,15 +941,9 @@ void CPU::connectBus(Bus *bus){
     this->bus = bus;
 }
 
-void invoke(void (CPU::*function)(), CPU &obj) {
-    (obj.*function)();
-}
 
-void CPU::newCycle(){
-    total_cycles++;
-    bus->apu->clock();
-    for(int j=0;j<3;j++) bus->ppu->move();
-}
+
+
 
 
 unsigned char CPU::readAddress(unsigned short address){

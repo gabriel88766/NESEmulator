@@ -1,7 +1,3 @@
-//Warning:
-//This APU is not sending samples based on cycles
-//That means if a game change the samples mid frame, it should
-//not be played. 
 #include "apu.h"
 #include <iostream>
 #include <math.h>
@@ -61,10 +57,6 @@ void APU::writeMemory(unsigned short address, unsigned char value){
         }
         if(address == 3 || address == 7 || address == 0xF){
             startFlag[address >> 2] = true;
-        }
-        if(address == 3 || address == 7){
-            // phase[address >> 2] = 0;
-            // tim[address >> 2] = 2*(reltim[address >> 2]+1);
         }
         if(address == 0xB){
             relT = true;
@@ -187,7 +179,7 @@ void APU::clockdmc(){
 void APU::clock(){
     cnt++;
     double aux2 = 0;
-    double aux = 1e-300;
+    double aux = 1e-300; //avoid division by 0
     { //pulses
         for(int i=0;i<2;i++){
             if(!en[i]) continue;
@@ -219,6 +211,7 @@ void APU::clock(){
                 tim[2] =  ((((reg[0xB] & 7) << 8) + reg[0xA]) + 1);
             }
         }else aux += lvt;
+        
     } 
     {//noise
         tim[3]--;
@@ -237,6 +230,7 @@ void APU::clock(){
         if((en[3]) && (len[3])){
             if(!(noise & 1)) aux += vol/12241.0;
         }
+        
     }
     {//DMC
         aux += outdmc/22638.0;
