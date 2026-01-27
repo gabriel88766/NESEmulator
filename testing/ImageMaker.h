@@ -5,6 +5,8 @@ struct Color{
     unsigned char R;
     unsigned char G;
     unsigned char B;
+    Color(){};
+    Color(int a, int b, int c);
     //Alpha default FF
 };
 
@@ -15,7 +17,7 @@ private:
     unsigned width;
     unsigned height;
 public:
-    Image(){}
+    Image(){};
     ~Image();
     void makeImage(unsigned width, unsigned height);
     void setPixel(int x, int y, Color c);

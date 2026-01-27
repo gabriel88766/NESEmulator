@@ -4,6 +4,11 @@
 
 const unsigned char alpha = 0xFF;
 
+Color::Color(int a, int b, int c){
+    R = a;
+    G = b;
+    B = c;
+}
 Image::~Image(){
     delete[] Header;
     delete[] data;
