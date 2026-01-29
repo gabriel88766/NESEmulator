@@ -74,15 +74,20 @@ bool Cartridge::read(const char *filename){
             for(int i=4;i<8;i++) prg_rom[i] = prg_banks + 0x1000 * (i - 4);
         }
         switch(mapper){
-            case 1:
+            case 1:{
                 ctrl1 = 0xC;
                 break;
-            case 4:
+            }
+            case 4:{
                 reload = chr = b2k = irq4 = false;
                 cnt4 = rlirq4 = 0;
                 //Rad Racer II
                 if(header[6] & 0x08){ bus->ppu->mirror = bus->ppu->FOUR_SCREEN; }
                 break;
+            }
+            case 19:{
+                break;
+            }
         }
         return true;
     }else{
@@ -103,6 +108,16 @@ unsigned char Cartridge::readMemory(unsigned short address){
         switch(mapper){
             case 243:{
                 return reg[creg];
+                break;
+            }
+            case 19:{
+                if(address >= 0x5000 && address < 0x5800){
+                    return cnt19 & 0xFF;
+                }
+                if(address >= 0x5800 && address < 0x6000){
+                    return ((cnt19 & 0x7F00) >> 8) | (irq19 ? 0x80 : 0);
+                }
+                break;
             }
         }
     }
@@ -110,7 +125,11 @@ unsigned char Cartridge::readMemory(unsigned short address){
         return prg_rom[(address & 0x7FFF) >> 12][(address & 0xFFF)];
     }
     if(address >= 0x6000 && address < 0x8000){
-        return prg_ram[address & 0x1FFF];
+        switch(mapper){
+            default:{
+                return prg_ram[address & 0x1FFF];
+            }
+        }
     }
     return 0; //never should happen
 }
@@ -121,6 +140,20 @@ void Cartridge::writeMemory(unsigned short address, unsigned char value){
         }
     }else if(address >= 0x4020 && address < 0x6000){
         switch(mapper){
+            case 19:{
+                if(address >= 0x5000 && address < 0x5800){
+                    I = false;
+                    cnt19 &= 0x7F00;
+                    cnt19 |= value;
+                }
+                if(address >= 0x5800 && address < 0x6000){
+                    I = false;
+                    cnt19 &= 0xFF;
+                    cnt19 |= (value & 0x7F) << 8;
+                    irq19 = value & 0x80 ? true : false;
+                }
+                break;
+            }
             case 79:{
                 //addres & 0x4100 == 0x4100
                 axromPrg((value & 0x8) >> 3);
@@ -172,7 +205,7 @@ void Cartridge::writeMemory(unsigned short address, unsigned char value){
             }
         }
     }else if(address >= 0x6000 && address < 0x8000){
-        prg_ram[address & 0x1FFF] = value;
+        
         switch(mapper){
             case 87:{
                 unsigned char rv = value & 1 ? 2 : 0;
@@ -188,6 +221,9 @@ void Cartridge::writeMemory(unsigned short address, unsigned char value){
                 for(int i=0;i<4;i++) chr_rom[i] = chr_banks + low * 0x1000 + 0x400*i;
                 for(int i=0;i<4;i++) chr_rom[i+4] = chr_banks + high * 0x1000 + 0x400 * i;
                 break;
+            }
+            default:{
+                prg_ram[address & 0x1FFF] = value;
             }
         }
     }else if(address >= 0x8000){
@@ -366,6 +402,19 @@ void Cartridge::writeMemory(unsigned short address, unsigned char value){
                 if(address < 0xE000){
                     int bank = (address - 0x8000) / 0x800;
                     if(value <= 0xDF && bank < 8) chr1K(value, bank);
+                    else{
+                        if(bank >= 8){
+                            if(value < 0xE0){
+                                bus->ppu->VRAM[bank - 8] = chr_banks + value * 0x400;
+                                // bus->ppu->write_protected[bank - 8] = true;
+                            }
+                            else{
+                                // bus->ppu->write_protected[bank - 8] = false;
+                                // if(value % 2) bus->ppu->VRAM[0] = bus->ppu->vram;
+                                // else bus->ppu->VRAM[1] = bus->ppu->vram + 0x400;
+                            }
+                        }
+                    }
                 }else if(address < 0xE800){
                     prg8K(value & 0x3F, 0);
                 }else if(address < 0xF000){
@@ -380,6 +429,12 @@ void Cartridge::writeMemory(unsigned short address, unsigned char value){
             case 71:{
                 if(address == 0x9000) bus->ppu->mirror = value & 0x10 ? bus->ppu->SINGLE_SCREEN_UP :  bus->ppu->SINGLE_SCREEN_DOWN;
                 if(address >= 0xC000) uxromPrg(value);
+                break;
+            }
+            case 152:{
+                cxromChr(value & 0xF);
+                uxromPrg((value & 0x70) >> 4);
+                bus->ppu->mirror = value & 0x80 ? bus->ppu->SINGLE_SCREEN_DOWN : bus->ppu->SINGLE_SCREEN_UP;
                 break;
             }
         }
@@ -398,6 +453,12 @@ void Cartridge::Clockmm3(){
         cnt4 = rlirq4;
         if(irq4 && cnt4 == 0) I = true;
     }
+}
+
+void Cartridge::Clock19(){
+    if(mapper != 19) return;
+    if(cnt19 < 0x7FFF) cnt19++;
+    if(irq19 == true && cnt19 == 0x7FFF) I = true;
 }
 
 void Cartridge::loadPrgLB(){

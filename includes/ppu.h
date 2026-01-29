@@ -46,7 +46,9 @@ public:
     int scanlines = 261; 
     unsigned char regs[10]; 
     const int HORIZONTAL = 0, VERTICAL = 1, FOUR_SCREEN = 2, SINGLE_SCREEN_DOWN = 3, SINGLE_SCREEN_UP = 4;
-    unsigned char VRAM[0x1000]; //exposed, so cartridge can write via bus
+    bool write_protected[4];
+    unsigned char vram[0x1000];//exposed, so cartridge can write via bus
+    unsigned char *VRAM[4]; //exposed, so cartridge can write via bus
     unsigned char pallete_memory[0x20];
     bool okVblank = false;
     int mirror; //set by cartridge. magic number : 0 = horizontal, 1 = vertical, 2 = four pages, 3 = single page.

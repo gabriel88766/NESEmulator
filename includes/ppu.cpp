@@ -145,9 +145,9 @@ void PPU::PPUDATA(){
         }else if(addr < 0x3F00){
             addr &= 0xFFF;
             addr = getAddress(addr);
-            buffer = VRAM[addr];
+            buffer = VRAM[(addr & 0xFFF) >> 10][addr & 0x3FF];
         }else{
-            buffer = VRAM[getAddress(addr & 0xFFF)];
+            buffer = VRAM[(addr & 0xFFF) >> 10][addr & 0x3FF];
             retVal = (pallete_memory[addr & 0x1F] & 0x3F) | (bus_value & 0xC0);
         }
         setBus(retVal);
@@ -157,7 +157,7 @@ void PPU::PPUDATA(){
         }else if(addr < 0x3F00){
             addr &= 0xFFF;
             addr = getAddress(addr);
-            VRAM[addr] = value;
+            if(!write_protected[addr >> 10]) VRAM[addr >> 10][addr & 0x3FF] = value;
         }else{
             if(!(addr & 3)) pallete_memory[addr & 0xF] = pallete_memory[0x10 | (addr & 0xF)] = value & 0x3F;
             else pallete_memory[addr & 0x1F] = value & 0x3F;
@@ -216,14 +216,14 @@ void PPU::move(){
         }
         address += (current_x & 0xFF) >> 3;
         address += (current_y >> 3) << 5;
-        unsigned short offset = 16 * VRAM[address];
+        unsigned short offset = 16 * VRAM[(address & 0xFFF) >> 10][address & 0x3FF];
         if((regs[0] & 0x10)) offset += 0x1000;
         int tile_y = current_y & 7;
         int tile_x = current_x & 7;
         unsigned char color_bit_zero = bus->readCartridge(offset+tile_y); 
         unsigned char color_bit_one = bus->readCartridge(offset+tile_y+8);
         int _color = ((color_bit_zero & (1 << (7-tile_x)))? 1 : 0) + ((color_bit_one & (1 << (7-tile_x)))? 2 : 0);
-        int pal = (VRAM[memplc] >> pallete_selector) & 3;
+        int pal = (VRAM[(memplc & 0xFFF) >> 10][memplc & 0x3FF] >> pallete_selector) & 3;
         unsigned short bg = _color ?  pal * 4 + _color : 0;
         if(frame_x < 8 && (!(regs[1] & 0x2))) bg = 0;
         if(!(regs[1] & 8)) bg = 0;
@@ -410,7 +410,8 @@ void PPU::evaluateSprites(int frame_y){
 void PPU::powerON(){
     okVblank = false;
     frame_x = frame_y = start_x = start_y = 0;
-    memset(VRAM, 0, sizeof(VRAM));
+    memset(vram, 0, sizeof(vram));
+    for(int i=0;i<4;i++) VRAM[i] = vram + 0x400 * i, write_protected[i] = false;
     memset(pallete_memory, 0, sizeof(pallete_memory));
     memset(regs, 0, sizeof(regs));
     memset(OAM, 0, sizeof(OAM));

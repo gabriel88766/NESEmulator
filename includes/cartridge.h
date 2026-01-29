@@ -25,7 +25,13 @@ private:
     bool irq4 = false;
     int rlirq4;
     int cnt4;
+    //mapper 19
+    int cnt19 = 0;
+    bool irq19 = false;
     bool reload = false;
+
+    //mapper 137 138 139 141
+    int sachennext = 0;
 
     //mapper 1
     unsigned char ctrl1 = 0xC;
@@ -52,6 +58,7 @@ public:
     void axromPrg(unsigned char value);
     void cxromChr(unsigned char value);
     void Clockmm3();
+    void Clock19();
 };
 
 

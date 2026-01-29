@@ -853,6 +853,7 @@ void invoke(void (CPU::*function)(), CPU &obj) {
 void CPU::newCycle(){
     total_cycles++;
     bus->apu->clock();
+    bus->cartridge->Clock19();
     for(int j=0;j<3;j++) bus->ppu->move();
     if(PAL){
         xpal++;
