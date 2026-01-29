@@ -46,9 +46,9 @@ cmake -S . -B build \
 cmake --build build
 
 # WASM
-first install emscripten 
-emcmake cmake -S . -B build_wasm
-cd build_wasm
+first install emscripten \
+emcmake cmake -S . -B build_wasm\
+cd build_wasm\
 emmake make
 
 
