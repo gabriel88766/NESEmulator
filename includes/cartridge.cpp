@@ -410,8 +410,8 @@ void Cartridge::writeMemory(unsigned short address, unsigned char value){
                             }
                             else{
                                 // bus->ppu->write_protected[bank - 8] = false;
-                                // if(value % 2) bus->ppu->VRAM[0] = bus->ppu->vram;
-                                // else bus->ppu->VRAM[1] = bus->ppu->vram + 0x400;
+                                if(value % 2) bus->ppu->VRAM[0] = bus->ppu->vram;
+                                else bus->ppu->VRAM[1] = bus->ppu->vram + 0x400;
                             }
                         }
                     }
