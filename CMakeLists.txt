@@ -6,21 +6,21 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 set(SOURCES
-    includes/6502.cpp
-    includes/bus.cpp
-    includes/ppu.cpp
-    includes/cartridge.cpp
-    includes/apu.cpp
+    src/6502.cpp
+    src/bus.cpp
+    src/ppu.cpp
+    src/cartridge.cpp
+    src/apu.cpp
     vendored/tinyfiledialogs/tinyfiledialogs.c
 )
 
 set(HEADERS
-    includes/6502.h
-    includes/bus.h
-    includes/ppu.h
-    includes/cartridge.h
-    includes/apu.h
-    includes/pallete.h
+    include/6502.h
+    include/bus.h
+    include/ppu.h
+    include/cartridge.h
+    include/apu.h
+    include/pallete.h
     vendored/tinyfiledialogs/tinyfiledialogs.h
 )
 
@@ -50,3 +50,6 @@ target_compile_features(emuNES PRIVATE cxx_std_17)
 
 #Optimize
 target_compile_options(emuNES PRIVATE -O2)
+
+#Include directory 
+target_include_directories(emuNES PRIVATE include vendored)

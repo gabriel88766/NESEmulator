@@ -30,9 +30,10 @@ references : \
 # Downloading SDL and TinyFileDialogs (inside your project folder)
 
 mkdir vendored \
-git clone https://github.com/native-toolkit/libtinyfiledialogs.git vendored/tinyfiledialogs \
 cd vendored \
 git clone https://github.com/libsdl-org/SDL \
+cd SDL \
+git checkout 4efb4a0d95e8187a77f2574d197e6843e483c5bf #(release 3.4.22, you can change if you want) \
 
 # Building the project
 

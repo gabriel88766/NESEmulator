@@ -44,7 +44,7 @@ testROM
 images
 auxiliar
 debug
-vendored
+vendored/SDL
 build
 build_wasm
 utils

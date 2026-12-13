@@ -1,9 +1,9 @@
-#include "includes/6502.h"
-#include "includes/bus.h"
-#include "includes/ppu.h"
-#include "includes/cartridge.h"
-#include "includes/apu.h"
-#include "vendored/tinyfiledialogs/tinyfiledialogs.h"
+#include "6502.h"
+#include "bus.h"
+#include "ppu.h"
+#include "cartridge.h"
+#include "apu.h"
+#include "tinyfiledialogs/tinyfiledialogs.h"
 #include <SDL3/SDL.h>
 #include <iostream>
 #include <math.h>
@@ -66,7 +66,7 @@ void resyncaudio(void *userdata, SDL_AudioStream *stream, int additional_amount,
 
 int main(int argc, char** args){
     freq = 1789773; //default
-    freopen("logs", "w", stdout);
+    // freopen("logs", "w", stdout);
     // freopen("logs", "r", stdin);
     if (!SDL_Init( SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
 		cout << "Error initializuming SDL: " << SDL_GetError() << endl;
