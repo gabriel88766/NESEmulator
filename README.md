@@ -29,7 +29,6 @@ references : \
 
 # Downloading SDL and TinyFileDialogs (inside your project folder)
 
-mkdir vendored \
 cd vendored \
 git clone https://github.com/libsdl-org/SDL \
 cd SDL \
